@@ -4,7 +4,7 @@ A professional-grade physics simulator, racing line optimizer, aerodynamic downf
 
 ---
 
-## What's New in Phase 3 ("Crazy Good")
+## What's New in Phase 3
 
 1. **Streamlit Race Engineer Studio (`app.py`)**:
 
