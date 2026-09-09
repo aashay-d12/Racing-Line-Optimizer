@@ -263,7 +263,7 @@ with tabs[1]:
     compare_selection = st.multiselect(
         "Select Competitors to Race",
         list(VEHICLE_PRESETS.keys()),
-        default=['gt3', 'lmp1', 'f1']
+        default=['gt3', 'street_car', 'f1']
     )
 
     if st.button("🏁 RUN HEAD-TO-HEAD COMPARISON", type="secondary"):
