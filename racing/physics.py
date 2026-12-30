@@ -65,71 +65,40 @@ def compute_speed_profile(
     use_friction_circle: bool = False,
     curvature: np.ndarray = None,
     use_drs: bool = False,
+    step_m: float = 1.0,
 ) -> np.ndarray:
     """
     Compute achievable velocity profile using iterative forward (acceleration)
     and backward (braking) passes around the closed circuit with aero drag & friction ellipse.
     """
-    N = len(corner_speeds)
-    speeds = corner_speeds.copy()
-    num_iterations = 12
+    from racing.integration import integrate
 
-    for _ in range(num_iterations):
-        previous = speeds.copy()
-        # 1. Forward Pass (Acceleration Limited)
-        for i in range(N):
-            next_i = (i + 1) % N
-            ds = segment_lengths[i]
-            v_curr = speeds[i]
-
-            # Aero drag deceleration
-            # DRS is active on straights when curvature is minimal (< 0.003) and speed is high
-            is_straight = curvature is not None and curvature[i] < 0.003
-            drs_on = use_drs and is_straight
-            drag_decel = vehicle.aero_drag_decel(v_curr, drs_active=drs_on)
-
-            thrust = min(vehicle.max_accel, vehicle.power_w / (vehicle.mass * v_curr))
-            if use_friction_circle and curvature is not None:
-                # Aerodynamic grip limit at current velocity
-                max_lat_at_v = vehicle.lateral_accel_at_speed(v_curr)
-                a_lat_curr = curvature[i] * (v_curr**2)
-                grip_ratio = min(1.0, a_lat_curr / max(1.0, max_lat_at_v))
-                avail_lon_factor = np.sqrt(max(0.0, 1.0 - (grip_ratio**2)))
-                eff_accel = max(
-                    0.0, min(thrust, vehicle.max_accel * avail_lon_factor) - drag_decel
-                )
-            else:
-                eff_accel = max(0.0, thrust - drag_decel)
-
-            v_max_next = np.sqrt(v_curr**2 + 2 * eff_accel * ds)
-            speeds[next_i] = min(speeds[next_i], v_max_next)
-
-        # 2. Backward Pass (Braking Limited)
-        for i in range(N - 1, -1, -1):
-            prev_i = (i - 1) % N
-            ds = segment_lengths[prev_i]
-            v_curr = speeds[i]
-
-            # Braking benefits from aerodynamic drag assistance
-            drag_decel = vehicle.aero_drag_decel(v_curr, drs_active=False)
-
-            if use_friction_circle and curvature is not None:
-                max_lat_at_v = vehicle.lateral_accel_at_speed(v_curr)
-                a_lat_curr = curvature[i] * (v_curr**2)
-                grip_ratio = min(1.0, a_lat_curr / max(1.0, max_lat_at_v))
-                avail_lon_factor = np.sqrt(max(0.0, 1.0 - (grip_ratio**2)))
-                eff_brake = (vehicle.max_brake * avail_lon_factor) + drag_decel
-            else:
-                eff_brake = vehicle.max_brake + drag_decel
-
-            v_max_prev = np.sqrt(v_curr**2 + 2 * eff_brake * ds)
-            speeds[prev_i] = min(speeds[prev_i], v_max_prev)
-
-        if np.max(previous - speeds) < 1e-7:
-            break
-
-    speeds = np.clip(speeds, 1.0, vehicle.max_speed)
-    return speeds
+    if step_m <= 0 or not np.isfinite(step_m):
+        raise ValueError("Step size must be positive")
+    if (
+        not np.isfinite(segment_lengths).all()
+        or np.any(segment_lengths <= 0)
+        or segment_lengths.sum() / step_m > 750000
+    ):
+        raise ValueError("Check track spacing, units and integration step.")
+    k = np.zeros_like(corner_speeds) if curvature is None else curvature
+    return integrate(
+        corner_speeds,
+        segment_lengths,
+        k,
+        use_friction_circle,
+        use_drs,
+        vehicle.mass,
+        vehicle.max_accel,
+        vehicle.max_brake,
+        vehicle.max_lateral,
+        vehicle.c_la,
+        vehicle.c_d,
+        vehicle.drs_bonus,
+        vehicle.load_exponent,
+        vehicle.power_w,
+        step_m,
+    )
 
 
 def segment_times(speeds, lengths):
@@ -254,6 +223,7 @@ def simulate_lap(
     offsets: np.ndarray,
     use_friction_circle: bool = False,
     use_drs: bool = True,
+    step_m: float = 1.0,
 ) -> dict:
     """
     Run the full physics pipeline to simulate a single lap for given lateral offsets.
@@ -269,6 +239,7 @@ def simulate_lap(
         use_friction_circle=use_friction_circle,
         curvature=curvature,
         use_drs=use_drs,
+        step_m=step_m,
     )
     lap_time = compute_lap_time(speeds, segment_lengths)
     phases = classify_segments(speeds, corner_speeds)

@@ -38,7 +38,7 @@ def load_track(track_arg: str) -> Track:
     ]
     for p in candidate_paths:
         if p.exists() and p.is_file():
-            return Track.from_csv(p)
+            return Track.from_csv(p,None)
 
     available_builtins = ", ".join(BUILTIN_TRACKS.keys())
     print(f"Error: Track '{track_arg}' could not be resolved.")

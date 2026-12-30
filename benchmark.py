@@ -13,7 +13,7 @@ def run():
     args.add_argument(
         "--tracks",
         nargs="+",
-        default=["silverstone_real", "monza_real", "melbourne_real"],
+        default=["silverstone_real", "monza_real", "melbourne_gp"],
     )
     args.add_argument("--output", default="benchmark.csv")
     opts = args.parse_args()
@@ -33,7 +33,7 @@ def run():
             ]
         )
         for name in opts.tracks:
-            track = Track.from_csv(f"tracks/{name}.csv")
+            track = Track.from_csv(f"tracks/{name}.csv", None)
             for seed in opts.seeds:
                 for method in ("DE", "GA", "PSO"):
                     r = optimize_racing_line(

@@ -55,13 +55,36 @@ def optimize_racing_line(
     weight = 0.00015 if strategy_mode == "race_tire_saving" else 0.0
     # Allow one metre either side of the car centre at each track sample.
     limit = np.minimum(0.95, np.maximum(0.0, 1 - 1 / track.widths))
+    from racing.geometry import minimum_bend
+
+    seed_line = minimum_bend(track)
+    from scipy.ndimage import minimum_filter1d
+
+    # Smooth the available space in metres to prevent width noise from
+    # contaminating the second derivative. Keep room to move away from kerbs.
+    spare = np.maximum(0.0, (limit - np.abs(seed_line)) * track.widths)
+    sigma = max(1.0, 13 * n / track.total_length)
+    envelope = gaussian_filter1d(
+        minimum_filter1d(spare, 2 * int(3 * sigma) + 1, mode="wrap"),
+        sigma,
+        mode="wrap",
+        truncate=3.0,
+    )
     archive, history = [], []
     best_score = np.inf
     best = None
 
     def evaluate(x):
         nonlocal best_score, best
-        offsets = np.clip(interpolate_offsets(x, n), -limit, limit)
+        # Preserve the exact baseline and search for smooth deviations from a
+        # curvature-minimising path, tapering corrections near track limits.
+        if np.all(x == -0.95):
+            offsets = np.zeros(n)
+        else:
+            change = interpolate_offsets(x, n)
+            offsets = np.clip(
+                seed_line + change * envelope / track.widths * 0.38, -limit, limit
+            )
         sim = simulate_lap(
             track, vehicle, offsets, use_friction_circle=use_friction_circle
         )
@@ -75,7 +98,8 @@ def optimize_racing_line(
 
     shape = (population, n_control_points)
     positions = rng.uniform(-0.65, 0.65, shape)
-    positions[0] = 0.0
+    positions[0] = -0.95
+    positions[1] = 0.0
     scores = np.array([evaluate(x) for x in positions])
     history.append(best_score)
     personal = positions.copy()

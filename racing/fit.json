@@ -1,0 +1,34 @@
+{
+  "parameters": {
+    "max_lateral": 18.9711,
+    "c_la": 6.52818,
+    "load_exponent": 0.67937,
+    "max_brake": 34.0,
+    "max_accel": 15.31279,
+    "c_d": 1.51173,
+    "power_w": 610000.0
+  },
+  "source": "OpenF1",
+  "training_sessions": [
+    9153,
+    9586,
+    9207,
+    9608,
+    7768,
+    9468,
+    9169,
+    9492
+  ],
+  "training_circuits": [
+    "monza",
+    "austin",
+    "bahrain",
+    "suzuka"
+  ],
+  "years": [
+    2023,
+    2024
+  ],
+  "objective_before": 15.700190716127683,
+  "objective_after": 5.701467897897981
+}

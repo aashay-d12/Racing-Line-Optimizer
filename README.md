@@ -2,11 +2,11 @@
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://racing-line-optimizer-suudbpnmb9krtrgeqwtm9d.streamlit.app/)
 
-Phase 4 working copy based on aashay-d12/Racing-Line-Optimizer. This package contains the runnable app, circuits, Python modules, CLI, tests and benchmark results. It does not contain Git history.
+APEX simulates a flying lap on a closed circuit, optimizes the racing line and compares the result with historical qualifying telemetry. The default Silverstone run takes **1:26.404**, 0.585 seconds slower than George Russell's 2024 qualifying lap. The previous simulator took 1:47.992. The new model still misses individual corner speeds.
 
-## Start on Windows
+## Run locally
 
-Extract the archive and open PowerShell in the folder containing app.py. Python 3.12 is recommended.
+Clone the repository and run these commands from the project root on Windows with Python 3.12.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -14,38 +14,52 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-On Linux or macOS, create a virtual environment with python3 -m venv .venv, activate it with source .venv/bin/activate and run the install and launch commands with python. Run commands from this directory so Streamlit loads the included theme. You can open Silverstone.html directly in a browser without Python.
+On Linux or macOS, use `python3 -m venv .venv`, activate with `source .venv/bin/activate` and run the same pip and Streamlit commands with `python`. The first run compiles the velocity solver. For a standalone replay, download and open [Silverstone.html](Silverstone.html).
 
-## Explore a lap
+## Compare a lap
 
-- Replay opens on Silverstone. Press Play, change camera, drag the timeline and compare the lime car to the cyan ghost. A negative delta means the selected car arrived earlier at the same track cross-section. The ghost stops at its finish. Head to head lets you race a stock preset. The overhead drawings are generic and enlarged at low zoom. The cars do not collide.
-- Telemetry displays speed, acceleration, braking zones and cumulative gap. Export the simulated lap to CSV. Import a circuit from the sidebar with x,y,width in metres (full width), or x_m,y_m,w_tr_right_m,w_tr_left_m. Supply a single closed course in travel order with evenly spaced points and no repeated endpoint.
-- Solvers compares differential evolution, tournament-selection genetic search and particle swarm. The three use the same seeded initial population, including zero offsets, and a fixed number of evaluations. Every sampled line reserves one metre from each edge at track samples. Interpolation between samples is approximate. Fastest lap minimizes time. Preserve tyres adds 0.00015 times the sum of lateral acceleration times segment length. This is a load proxy, not measured wear. The Pareto chart shows the non-dominated samples visited by the selected solver.
-- Stint estimates the trade-off between fuel burn and tyre degradation with a fixed line. Vehicle mass excludes added stint fuel. Fuel and tyre values are illustrative.
-- Validation accepts FastF1 sessions where available or one lap per CSV with Distance in metres, Speed in km/h, optional Time (elapsed seconds), LapTime (total seconds) and Brake (boolean). Include both start and finish. A local check is to import a lap from Telemetry without changing the setup. This should yield zero error. Live FastF1 retrieval requires network access and provider availability. No recorded data is bundled.
+1. Start on Silverstone with the F1 preset. Use Replay to compare the optimized path to the centreline. A negative gap means the car arrived earlier. Head to head compares vehicle presets.
+2. In Validation choose OpenF1, 2024, and **Load recorded lap**. Leave the car number blank to use the fastest available timed lap, or enter a number such as 63. This selection searches all qualifying segments and may differ from the grid pole after deletions, penalties or changes in track conditions.
+3. Inspect the speed overlay, sector estimates, apex speeds and brake onset distances. Enable the driver replay to see recorded timing projected onto the simulated path by normalized distance. The ghost does not reconstruct the driver's exact lateral position.
+4. FastF1 and CSV imports remain available. CSV needs Distance in metres and Speed in km/h. Optional Time and LapTime are seconds. Brake can be boolean or positive when applied. Match start lines before interpreting the comparison.
+5. Calibration shows the frozen study for the default setup. Solvers compares differential evolution, genetic search and particle swarm using the same initial population. Stint uses an illustrative fuel and tyre model.
 
-### Interpreting validation
+## Phase 5 validation
 
-Check circuit layout, direction and timing-line position first. The reference position setting is the location on the recorded lap corresponding to the simulated start. Comparisons interpolate onto 1,000 equal lap fractions. Lap error is simulated minus recorded seconds. MAE and RMSE measure speed error in km/h. The table samples reference speed at simulated speed minima. Brake onset uses the recorded brake signal when present, otherwise deceleration above 2 m/s². Blanks mean no onset detected within the previous 7% of the lap. Reversing direction only helps diagnose coordinate ordering. It cannot turn an opposite-direction lap into a valid run.
+[Results for all 27 laps](validation.csv) · [Fitted parameters](racing/fit.json) · [Solver benchmark](benchmark.csv)
 
-The F1 preset uses 16.2 m/s² mechanical lateral capacity, a 0.72 tyre load exponent and 740 kW power. These are engineering assumptions. The model uses a planar trajectory, approximate friction coupling, curvature-triggered DRS and a fixed top speed. It omits elevation, detailed suspension, gear changes and tyre temperature. Physical accuracy against a real session has not been established.
+The study uses 8,651 samples from nine circuits in 2023–25. One fixed F1 car produces one prediction per circuit. All recorded laps are included regardless of weather. Statistics are unweighted means across laps.
 
-## Reproduce the checks
+| Evaluation set | Laps | Mean absolute lap error | Mean speed RMSE |
+|---|---:|---:|---:|
+| Fit, 2023–24 | 8 | 1.37% | 16.35 km/h |
+| Same circuits, 2025 | 4 | 2.10% | 16.62 km/h |
+| Silverstone, Spa and Interlagos | 9 | 3.62% | 16.85 km/h |
+| Melbourne and Monaco, estimated widths | 6 | 1.68% | 22.39 km/h |
 
-With the environment activated, run these commands.
+Monza, Austin, Bahrain and Suzuka supplied the eight fit laps. Silverstone was a known engineering test case throughout development, excluded from the numerical fit. These are retrospective comparisons. The nine circuit holdout laps miss both the 3% mean error and 15 km/h RMSE goals. The largest error is Interlagos 2024, where the model ran 16.83% faster than the wet qualifying reference. The simulator does not model weather, banking, elevation, gear shifts, ERS or year-specific regulations. DRS uses a speed and curvature heuristic.
+
+### How the model works
+
+- **Geometry.** Periodic splines resample the centreline by chord distance at roughly 5 m intervals. Widths use the narrower side. A sequence of bounded quadratic programs minimizes bending and steering changes, with extra weight on sharp corners. Candidate lines leave a metre of clearance at sampled cross-sections. Clearance between stations is approximate. Custom CSV files use x,y,width in metres or x_m,y_m,w_tr_right_m,w_tr_left_m.
+- **Dynamics.** The periodic forward and backward passes use an adaptive internal mesh of up to 1 m in corners and 3 m on straights. Load-sensitive grip, a friction ellipse, power-limited thrust, aerodynamic drag and speed-sensitive braking constrain velocity. Halving and quartering the integration step changed the reported lap totals by less than 0.09 s at the finest setting. This tests the integrator at fixed geometry.
+- **Search.** The centreline and a common minimum-bend path seed each solver. Smooth perturbations taper near track edges. The default run uses 30 controls, 12 candidates, 12 generations and seed 42. The benchmark repeats this with seeds 43 and 44. Most of the gain over the centreline comes from the shared geometry step. Preserve tyres adds 0.00015 times integrated lateral acceleration over distance as a proxy for tyre work.
+- **Calibration.** Bounded least squares fits seven effective parameters on fixed minimum-bend paths. The loss combines lap time and speed at 250 progress samples with prior regularization and a penalty for excessive grip at 90 m/s. Braking and power reached lower bounds. The estimates should not be interpreted as measured hardware specifications.
+- **Metrics.** The final validation reruns default DE. Before-fit columns reuse the same optimized line with the original parameters in the new engine. Speed metrics use 1,000 equally spaced lap fractions with no fitted timing shift. Apex MAE uses simulated speed minima. Braking compares the last onset in the preceding 7% of a lap when both traces have one. Sector boundaries are estimated from recorded split times and integrated distance.
+
+### Reproduce
 
 ```sh
 python -m pytest -q tests
+python calibrate.py --export telemetry
 python benchmark.py --seeds 42 43 44
-python main.py --track silverstone_real --vehicle f1 --quick --friction-circle --no-show
+python main.py --track silverstone_real --vehicle f1 --friction-circle --quick --no-show
 ```
 
-The bundled benchmark.csv contains 27 measured runs. Each used the F1 preset, friction circle, 300 circuit samples, 30 controls, 12 candidates and 12 generations after initialization (156 objective evaluations). Mean simulated gains in seconds over the centreline follow. Runtime varies by computer.
+Calibration requires network access on first use. It caches historical responses in ~/.cache/apex-openf1 and rewrites racing/fit.json and validation.csv. The optional export contains time, speed, integrated distance, throttle, brake, RPM, gear, DRS, interpolated position, lap and split metadata. Session IDs are in racing/openf1.py. Use --stage evaluate to rerun the report without fitting. Benchmark runtimes depend on hardware.
 
-| Circuit | DE | GA | PSO |
-|---|---:|---:|---:|
-| Silverstone | 1.198 | 0.990 | 1.217 |
-| Monza | 0.475 | 0.524 | 0.688 |
-| Albert Park | 0.654 | 0.647 | 1.071 |
+### Data and attribution
 
-Three seeds give a small comparison. The offline replay uses DE with seed 42, matching the dashboard defaults. These gains compare simulated lines using the same model. They do not establish accuracy against real drivers.
+- [OpenF1](https://openf1.org/docs/) supplies historical lap, car and location data. Raw session responses remain local. [FastF1](https://docs.fastf1.dev/) is a separate optional reference source in the UI.
+- [TUMFTM racetrack database](https://github.com/TUMFTM/racetrack-database/tree/e59595d1f3573b30d1ded6a08984935b957688e0) provides track maps based on © OpenStreetMap contributors. Sakhir, SaoPaulo and Suzuka CSVs are included under [LGPL-3.0](tracks/LICENSE-TUM.txt). The earlier Melbourne map remains selectable as a legacy layout.
+- Melbourne GP and Monaco GP use projected, smoothed [F1 Circuits](https://github.com/bacinger/f1-circuits) maps by Tomislav Bacinger under the [MIT license](tracks/LICENSE-maps.md). Start indices use position alignment to 2023 laps. Widths of 12 m and 9 m respectively are assumptions. Neither circuit is used for parameter fitting.

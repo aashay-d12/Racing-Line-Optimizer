@@ -143,7 +143,18 @@ class Vehicle:
         )
 
     @classmethod
-    def f1(cls) -> "Vehicle":
+    def f1(cls):
+        from dataclasses import replace
+        import json
+        from pathlib import Path
+
+        params = json.loads(Path(__file__).with_name("fit.json").read_text())[
+            "parameters"
+        ]
+        return replace(cls.uncalibrated_f1(), **params)
+
+    @classmethod
+    def uncalibrated_f1(cls) -> "Vehicle":
         return cls(
             name="F1",
             mass=798.0,

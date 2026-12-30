@@ -73,7 +73,10 @@ def compare(sim, frame, shift=0.0, reverse=False):
 
     rb = braking(ref)
     if "Brake" in frame:
-        mask = frame.Brake.astype(str).str.lower().isin(["1", "1.0", "true"]).to_numpy()
+        mask = (
+            pd.to_numeric(frame.Brake, errors="coerce").fillna(0).gt(0)
+            | frame.Brake.astype(str).str.lower().eq("true")
+        ).to_numpy()
         rb = np.interp(query, x, mask.astype(float)) > 0.5
     sb = braking(speed)
 
@@ -97,7 +100,14 @@ def compare(sim, frame, shift=0.0, reverse=False):
                     onset(rb, i),
                 ]
             )
+    matched = [
+        abs(c[3] - c[4]) for c in corners if c[3] is not None and c[4] is not None
+    ]
     return dict(
+        matched_brakes=len(matched),
+        brake_mae=np.mean(matched) if matched else np.nan,
+        corner_mae=np.mean([abs(c[1] - c[2]) for c in corners]) if corners else np.nan,
+        r2=1.0 - np.mean(error**2) / np.var(ref) if np.var(ref) > 1e-9 else np.nan,
         mae=np.mean(abs(error)),
         rmse=np.sqrt(np.mean(error**2)),
         lap_error=None if lap is None else sim["lap_time"] - lap,
@@ -114,4 +124,32 @@ def compare(sim, frame, shift=0.0, reverse=False):
                 "Ref braking (m before)",
             ],
         ),
+    )
+
+
+def reference_ghost(sim, frame):
+    """Project recorded timing onto simulated path by progress, never by GPS lane."""
+    x = frame.Distance.to_numpy(float)
+    progress = (x - x[0]) / (x[-1] - x[0])
+    target = sim["cumulative_distance"] / sim["total_distance"]
+    time = seconds(frame.Time)
+    lap = float(frame.LapTime.iloc[0])
+    if (
+        not np.all(np.isfinite(time))
+        or np.any(np.diff(time) <= 0)
+        or np.any(np.diff(progress) < 0)
+    ):
+        raise ValueError("Incomplete lap timestamps")
+    speed = np.interp(target, progress, frame.Speed) / 3.6
+    elapsed = lap * np.interp(target, progress, (time - time[0]) / (time[-1] - time[0]))
+    if np.any(np.diff(np.r_[elapsed, lap]) <= 0):
+        raise ValueError("Non-increasing replay times")
+    acc = (np.roll(speed, -1) - speed) / np.diff(np.r_[elapsed, lap])
+    return dict(
+        lap_time=lap,
+        racing_line=sim["racing_line"],
+        segment_lengths=sim["segment_lengths"],
+        cumulative_time=elapsed,
+        speeds=speed,
+        telemetry=dict(g_lat=np.zeros_like(speed), g_lon=acc / 9.81),
     )
