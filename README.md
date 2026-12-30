@@ -1,5 +1,7 @@
 # APEX • Racing Line Optimizer
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Streamlit-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://racing-line-optimizer-suudbpnmb9krtrgeqwtm9d.streamlit.app/)
+
 Phase 4 working copy based on aashay-d12/Racing-Line-Optimizer. This package contains the runnable app, circuits, Python modules, CLI, tests and benchmark results. It does not contain Git history.
 
 ## Start on Windows
