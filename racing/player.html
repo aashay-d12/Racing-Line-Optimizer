@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>APEX • __TRACK__</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #f3f7f8;
+      background: #090e12;
+      font:
+        14px Arial,
+        sans-serif;
+      display: grid;
+      min-height: 100vh;
+      place-items: center;
+    }
+    main {
+      width: min(100%, 1400px);
+      border: 1px solid #293338;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #11191e;
+    }
+    header,
+    footer,
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    header,
+    footer {
+      padding: 14px 18px;
+      flex-wrap: wrap;
+    }
+    strong {
+      font-size: 21px;
+      font-weight: 900;
+      font-style: italic;
+      letter-spacing: -1px;
+    }
+    em {
+      color: #cdff48;
+    }
+    small,
+    .tag {
+      font: bold 10px Arial;
+      letter-spacing: 1.6px;
+      text-transform: uppercase;
+      color: #a5b6bc;
+    }
+    .spacer {
+      flex: 1;
+    }
+    button,
+    select {
+      border: 1px solid #465358;
+      background: #192328;
+      color: white;
+      padding: 9px 13px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover,
+    select:hover {
+      border-color: #cdff48;
+    }
+    #play {
+      background: #cdff48;
+      color: #111;
+      border: none;
+      min-width: 76px;
+    }
+    #scene {
+      position: relative;
+      height: clamp(330px, 64vh, 680px);
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .hud {
+      position: absolute;
+      padding: 13px 16px;
+      border-radius: 11px;
+      background: #081014ee;
+      border: 1px solid #ffffff23;
+      pointer-events: none;
+    }
+    #speed {
+      font: bold italic 44px Arial;
+      letter-spacing: -2px;
+    }
+    #phase {
+      font-weight: 700;
+      font-size: 11px;
+      letter-spacing: 1px;
+    }
+    #map {
+      height: 108px;
+      width: 146px;
+      position: absolute;
+      top: 14px;
+      right: 14px;
+      background: #081014df;
+      border-radius: 12px;
+    }
+    #time,
+    #diff,
+    #g {
+      font: 600 15px monospace;
+    }
+    #bar {
+      width: 100%;
+      margin: 0;
+      accent-color: #cdff48;
+      cursor: pointer;
+    }
+    #plot {
+      height: 48px;
+    }
+    label {
+      cursor: pointer;
+    }
+    input {
+      accent-color: #cdff48;
+    }
+    #badge {
+      padding: 5px 8px;
+      color: #cdff48;
+      background: #26341e;
+      border-radius: 6px;
+    }
+    @media (max-width: 640px) {
+      header,
+      footer {
+        gap: 8px;
+        padding: 10px;
+      }
+      #map {
+        width: 94px;
+        height: 82px;
+      }
+      #speed {
+        font-size: 32px;
+      }
+      .hud {
+        padding: 9px;
+      }
+      #badge,
+      .hide {
+        display: none;
+      }
+      button,
+      select {
+        padding: 8px;
+      }
+      #time {
+        font-size: 12px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <strong><em>///</em> APEX</strong><span class="tag hide">Lap replay</span
+      ><b>__TRACK__</b><span id="badge" class="tag">Simulation</span
+      ><span class="spacer"></span
+      ><select id="view" aria-label="Camera">
+        <option>Follow</option>
+        <option>Overhead</option>
+        <option>Circuit</option>
+      </select>
+    </header>
+    <div id="scene">
+      <canvas id="game"></canvas><canvas id="map"></canvas>
+      <div class="hud" style="left: 14px; top: 14px">
+        <small>__LABEL__</small>
+        <div><span id="speed"></span> <small>km/h</small></div>
+        <div id="phase"></div>
+      </div>
+      <div class="hud" style="bottom: 14px; left: 14px">
+        <small>Lateral load</small>
+        <div id="g"></div>
+      </div>
+      <div
+        class="hud"
+        id="gap"
+        style="bottom: 14px; right: 14px; text-align: right"
+      >
+        <small>Δ vs __GHOST__</small>
+        <div id="diff"></div>
+      </div>
+    </div>
+    <canvas id="plot" aria-label="Speed over time"></canvas>
+    <input
+      type="range"
+      min="0"
+      max="10000"
+      value="0"
+      id="bar"
+      aria-label="Lap position"
+    />
+    <footer>
+      <button id="play">▶ Play</button
+      ><button id="reset" aria-label="Restart">↺</button><span id="time"></span
+      ><span class="spacer"></span
+      ><label
+        ><input id="ghost" type="checkbox" checked />
+        <span style="color: #65dafa">__GHOST__</span></label
+      ><label><input id="line" type="checkbox" checked /> Line</label
+      ><select id="rate" aria-label="Playback speed">
+        <option value=".25">¼×</option>
+        <option value=".5">½×</option>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+        <option value="4">4×</option>
+      </select>
+    </footer>
+  </main>
+  <script>
+    const { closed: bodyStyle, road, a, b, duration, other } = __DATA__;
+    const $ = (id) => document.getElementById(id),
+      N = a.length,
+      pi = Math.PI;
+    let t = 0,
+      playing = false,
+      last = 0,
+      frameId;
+    const xs = road.map((p) => p[0]),
+      ys = road.map((p) => p[1]),
+      cx = (Math.min(...xs) + Math.max(...xs)) / 2,
+      cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+    const fit = (w, h) =>
+      0.82 *
+      Math.min(
+        w / (Math.max(...xs) - Math.min(...xs)),
+        h / (Math.max(...ys) - Math.min(...ys)),
+      );
+    function surface(id) {
+      const c = $(id),
+        w = c.clientWidth,
+        h = c.clientHeight,
+        d = Math.min(2, devicePixelRatio);
+      if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) {
+        c.width = Math.round(w * d);
+        c.height = Math.round(h * d);
+      }
+      const g = c.getContext("2d");
+      g.setTransform(d, 0, 0, d, 0, 0);
+      g.clearRect(0, 0, w, h);
+      return [g, w, h];
+    }
+    function sample(arr, end, time) {
+      let i = 0;
+      while (i < N - 1 && arr[i + 1][2] <= time) i++;
+      const p = arr[i],
+        q = arr[(i + 1) % N],
+        dt = (i === N - 1 ? end : q[2]) - p[2],
+        u = Math.min(1, (time - p[2]) / dt);
+      // Linear speed in time, quadratic distance. Interpolate the path with periodic Hermite tangents.
+      const f = (u * (2 * p[3] + u * (q[3] - p[3]))) / (p[3] + q[3]);
+      const r = arr[(i + N - 1) % N],
+        s = arr[(i + 2) % N];
+      function coord(k) {
+        const m = (q[k] - r[k]) / 2,
+          n = (s[k] - p[k]) / 2,
+          d = q[k] - p[k];
+        return [
+          p[k] + f * (m + f * (3 * d - 2 * m - n + f * (m + n - 2 * d))),
+          m + f * (2 * (3 * d - 2 * m - n) + 3 * f * (m + n - 2 * d)),
+        ];
+      }
+      const [x, dx] = coord(0),
+        [y, dy] = coord(1);
+      return {
+        x,
+        y,
+        i,
+        f,
+        angle: Math.atan2(dy, dx),
+        v: p[3] + u * (q[3] - p[3]),
+        lat: p[4] + u * (q[4] - p[4]),
+        lon: p[5],
+      };
+    }
+    function path(g, points, color, width, dash = []) {
+      g.beginPath();
+      for (const p of points) g.lineTo(p[0], p[1]);
+      g.closePath();
+      g.lineJoin = "round";
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.setLineDash(dash);
+      g.stroke();
+      g.setLineDash([]);
+    }
+    const edges = [-1, 1].map((sign) =>
+      road.map(([x, y, w], i) => {
+        const p = road[(i + N - 1) % N],
+          q = road[(i + 1) % N],
+          dx = q[0] - p[0],
+          dy = q[1] - p[1],
+          l = Math.hypot(dx, dy) || 1;
+        return [x - (sign * w * dy) / l, y + (sign * w * dx) / l];
+      }),
+    );
+    function track(g, z) {
+      path(g, road, "#676c62", 24);
+      path(g, road, "#898d80", 20);
+      for (let i = 0; i < N; i++) {
+        let j = (i + 1) % N;
+        g.beginPath();
+        for (const p of [edges[0][i], edges[0][j], edges[1][j], edges[1][i]])
+          g.lineTo(...p);
+        g.closePath();
+        g.fillStyle = "#383f42";
+        g.fill();
+        g.strokeStyle = "#383f42";
+        g.lineWidth = 0.15;
+        g.stroke();
+      }
+      path(g, road, "#32393c", 4.4);
+      for (const e of edges) {
+        path(g, e, "#edeade", 0.95);
+        path(g, e, "#d24f40", 0.95, [2.6, 2.6]);
+        path(g, e, "#fffbf1", 0.18);
+      }
+      g.save();
+      g.translate(road[0][0], road[0][1]);
+      g.rotate(
+        Math.atan2(
+          edges[1][1][1] - edges[1][N - 1][1],
+          edges[1][1][0] - edges[1][N - 1][0],
+        ),
+      );
+      for (let i = -10; i < 10; i++)
+        for (let j = 0; j < 2; j++) {
+          g.fillStyle = (i + j) % 2 ? "#eee" : "#101619";
+          g.fillRect(
+            j * 0.6,
+            (i * road[0][2]) / 10,
+            0.61,
+            road[0][2] / 10 + 0.01,
+          );
+        }
+      g.restore();
+      if ($("line").checked)
+        path(g, a, "#c8fa5899", Math.max(0.12, 1.6 / z), [1.6, 0.9]);
+    }
+    function car(g, p, z, ghost) {
+      g.save();
+      g.translate(p.x, p.y);
+      g.rotate(p.angle);
+      let scale = Math.max(1, 10 / z);
+      g.scale(scale, scale);
+      const paint = ghost ? "#53d9ff" : "#c7ff39",
+        dark = "#0b1014";
+      function box(x, y, w, h, color, r = 0.045) {
+        g.fillStyle = color;
+        g.beginPath();
+        g.roundRect(x, y, w, h, r);
+        g.fill();
+      }
+      if (ghost) g.globalAlpha = 0.64;
+      g.shadowColor = "#0009";
+      g.shadowBlur = 7;
+      if (bodyStyle[Number(ghost)]) {
+        box(-2.38, -0.99, 4.76, 1.98, paint, 0.38);
+        box(-1.66, -0.88, 2.74, 1.76, "#0a1921", 0.45);
+        box(-1.03, -0.72, 1.46, 1.44, paint, 0.22);
+        box(-2.35, -1.02, 0.18, 2.04, dark);
+        for (const side of [-1, 1]) {
+          box(1.94, 0.68 * side - 0.17, 0.28, 0.34, "white", 0.08);
+          box(
+            -2.17,
+            0.68 * side - 0.19,
+            0.14,
+            0.38,
+            p.lon < -0.15 ? "#ff3822" : "#9a1800",
+          );
+          box(1.23, 0.38 * side - 0.09, 0.42, 0.18, dark);
+        }
+        g.restore();
+        return;
+      }
+      box(-2.4, -0.42, 4.2, 0.84, dark, 0.28);
+      g.shadowBlur = 0;
+      for (let side of [-1, 1]) {
+        for (let x of [-1.78, 1.65]) {
+          box(x - 0.16, Math.min(0, side * 0.85), 0.23, 0.85, "#171d20");
+          box(x - 0.37, side * 0.81 - 0.19, 0.74, 0.38, "#090c10", 0.09);
+          box(x - 0.28, side * 0.81 - 0.11, 0.56, 0.03, "#46474a");
+        }
+        box(-1.3, side * 0.42 - 0.24, 1.82, 0.48, paint, 0.23);
+        box(-1.13, side * 0.42 - 0.15, 1.1, 0.3, "#182126", 0.15);
+        box(2.17, side * 0.9 - 0.05, 0.52, 0.1, paint);
+      }
+      box(-2.51, -0.86, 0.43, 1.72, dark);
+      box(-2.43, -0.82, 0.12, 1.64, paint);
+      box(2.22, -0.95, 0.4, 1.9, dark);
+      box(2.44, -0.94, 0.11, 1.88, paint);
+      box(-1.9, -0.29, 2.9, 0.58, paint, 0.27);
+      box(0.52, -0.15, 2.14, 0.3, paint, 0.13);
+      box(-0.52, -0.255, 1.14, 0.51, dark, 0.24);
+      box(-0.18, -0.19, 0.38, 0.38, "#ff814d", 0.19);
+      box(0.07, -0.17, 0.09, 0.34, "#121e28");
+      if (p.lon < -0.15) {
+        g.shadowColor = "red";
+        g.shadowBlur = 12;
+        box(-2.61, -0.16, 0.15, 0.32, "#ff3929");
+      }
+      g.restore();
+    }
+    const fmt = (v) =>
+      Math.floor(v / 60) + ":" + (v % 60).toFixed(3).padStart(6, "0");
+    function draw() {
+      const p = sample(a, duration, t),
+        q = sample(b, other, Math.min(t, other)),
+        show = $("ghost").checked;
+      let [g, w, h] = surface("game"),
+        mode = $("view").value,
+        wide = mode === "Circuit",
+        z = wide ? fit(w, h) : Math.min(w, h) / (mode === "Follow" ? 32 : 95);
+      g.fillStyle = "#294b3d";
+      g.fillRect(0, 0, w, h);
+      g.save();
+      g.translate(w / 2, h * (mode === "Follow" ? 0.64 : 0.5));
+      g.scale(z, z);
+      if (mode === "Follow") g.rotate(-pi / 2 - p.angle);
+      g.translate(wide ? -cx : -p.x, wide ? -cy : -p.y);
+      const X = wide ? cx : p.x,
+        Y = wide ? cy : p.y,
+        r = Math.hypot(w, h) / z;
+      g.fillStyle = "#ffffff06";
+      for (let x = Math.floor((X - r) / 10) * 10; x < X + r; x += 20)
+        g.fillRect(x, Y - r, 10, 2 * r);
+      if (wide) {
+        path(g, road, "#131f24", 12 / z);
+        path(g, road, "#95a3a4", 7 / z);
+        if ($("line").checked) path(g, a, "#c7ff39", 1.6 / z);
+      } else track(g, z);
+      if (show) car(g, q, z, true);
+      car(g, p, z, false);
+      g.restore();
+      let [m, mw, mh] = surface("map"),
+        k = fit(mw, mh);
+      m.save();
+      m.translate(mw / 2, mh / 2);
+      m.scale(k, k);
+      m.translate(-cx, -cy);
+      path(m, road, "#adbec3", 2 / k);
+      for (let v of show ? [q, p] : [p]) {
+        m.fillStyle = v === p ? "#ceff42" : "#55dafa";
+        m.beginPath();
+        m.arc(v.x, v.y, 4 / k, 0, 2 * pi);
+        m.fill();
+      }
+      m.restore();
+      let [c, W, H] = surface("plot");
+      c.beginPath();
+      c.moveTo(0, H);
+      for (let v of a) c.lineTo((W * v[2]) / duration, H - (v[3] * H) / 110);
+      c.lineTo(W, H - (a[0][3] * H) / 110);
+      c.strokeStyle = "#bcf454";
+      c.stroke();
+      c.lineTo(W, H);
+      c.fillStyle = "#c0ff4017";
+      c.fill();
+      c.fillStyle = "white";
+      c.fillRect((W * t) / duration, 0, 2, H);
+      $("time").textContent = fmt(t) + " / " + fmt(duration);
+      $("speed").textContent = Math.round(p.v * 3.6);
+      $("bar").value = (10000 * t) / duration;
+      $("g").textContent = p.lat.toFixed(2) + " G";
+      $("phase").textContent =
+        p.lon < -0.15 ? "BRAKING" : p.lon > 0.1 ? "ACCELERATING" : "COASTING";
+      $("phase").style.color = p.lon < -0.15 ? "#ff856f" : "#c7ff39";
+      const i = p.i,
+        v = b[i][3],
+        v2 = b[(i + 1) % N][3],
+        u = (p.f * (v + v2)) / (v + Math.sqrt(v * v + p.f * (v2 * v2 - v * v)));
+      const delta =
+        t - b[i][2] - u * ((i === N - 1 ? other : b[i + 1][2]) - b[i][2]);
+      $("gap").hidden = !show;
+      $("diff").textContent = (delta > 0 ? "+" : "") + delta.toFixed(3) + " s";
+      $("diff").style.color = delta > 0 ? "#ff856f" : "#cdff48";
+    }
+    function tick(now) {
+      if (!playing) return;
+      t = Math.min(
+        duration,
+        t + (now - last) * 0.001 * Number($("rate").value),
+      );
+      last = now;
+      draw();
+      if (t >= duration) toggle();
+      else frameId = requestAnimationFrame(tick);
+    }
+    function toggle() {
+      cancelAnimationFrame(frameId);
+      playing = !playing;
+      $("play").textContent = playing ? "Ⅱ Pause" : "▶ Play";
+      if (playing) {
+        if (t >= duration) t = 0;
+        last = performance.now();
+        frameId = requestAnimationFrame(tick);
+      }
+    }
+    $("play").onclick = toggle;
+    $("reset").onclick = () => {
+      t = 0;
+      draw();
+    };
+    $("bar").oninput = () => {
+      t = (duration * $("bar").value) / 10000;
+      draw();
+    };
+    for (const id of ["view", "ghost", "line"]) $(id).onchange = draw;
+    window.onresize = draw;
+    draw();
+  </script>
+</html>

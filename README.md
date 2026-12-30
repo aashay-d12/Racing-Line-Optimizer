@@ -1,75 +1,49 @@
-# Racing Line Optimizer — Phase 3 Motorsport Studio
+# APEX • Racing Line Optimizer
 
-A professional-grade physics simulator, racing line optimizer, aerodynamic downforce mapper, and race engineer web studio.
+Phase 4 working copy based on aashay-d12/Racing-Line-Optimizer. This package contains the runnable app, circuits, Python modules, CLI, tests and benchmark results. It does not contain Git history.
 
----
+## Start on Windows
 
-## What's New in Phase 3
+Extract the archive and open PowerShell in the folder containing app.py. Python 3.12 is recommended.
 
-1. **Streamlit Race Engineer Studio (`app.py`)**:
-
-   - Web application running live at `http://localhost:8501`.
-   - Circuit selector + custom CSV uploader.
-   - Vehicle garage & aerodynamic tuning sliders (Mass, Power, Aero Downforce $C_L\cdot A$, Mechanical Grip, DRS).
-   - Real-time optimization progress bar.
-   - Interactive circuit velocity map and tire G-G diagram.
-   - Head-to-head multi-car arena with F1 broadcast delta time telemetry ($\Delta t$).
-   - Real-time animated lap replayer with timeline scrubber.
-   - Multi-lap race stint tire degradation simulator.
-2. **Speed-Dependent Aero Downforce ($v^2$) & DRS Physics**:
-
-   - Aero downforce dynamically boosts tire cornering grip at speed:
-     $$
-     F_{\text{downforce}} = \frac{1}{2} \rho C_{LA} v^2 \implies a_{\text{lat,max}}(v) = \mu \left(g + \frac{F_{\text{downforce}}}{m}\right)
-     $$
-   - Drag deceleration scales with $v^2$.
-   - **DRS (Drag Reduction System)**: Automatically cuts drag on straights to increase top speed.
-3. **Multi-Objective Strategy: Qualifying vs. Race Line**:
-
-   - `qualifying`: 100% time attack (sharp late apexes, maximum $G$).
-   - `race_tire_saving`: Multi-objective optimization balancing lap time against tire stress:
-     $$
-     \text{Cost} = \text{Lap Time} + \alpha_{\text{tire}} \cdot (\text{Tire Energy})
-     $$
-4. **F1 Broadcast $\Delta t$ Telemetry & Discrete Braking Zones**:
-
-   - Continuous time delta trace: $\Delta t(s) = t_{\text{target}}(s) - t_{\text{ref}}(s)$.
-   - Automated detection of heavy braking zones and braking distance meters.
-5. **Animated Ghost Car Replay (`racing/animation.py`)**:
-
-   - Play/Pause controls and speed scrubber slider showing dynamic position, velocity, and driving phase.
-
----
-
-## Quickstart
-
-### Launch Web Studio UI
-
-```bash
-streamlit run app.py
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-Open **http://localhost:8501** in your browser!
+On Linux or macOS, create a virtual environment with python3 -m venv .venv, activate it with source .venv/bin/activate and run the install and launch commands with python. Run commands from this directory so Streamlit loads the included theme. You can open Silverstone.html directly in a browser without Python.
 
-### CLI Commands
+## Explore a lap
 
-```bash
-# 1. Optimize on Real Monza with Aero Downforce & Friction Circle
-python main.py --track monza_real --vehicle f1 --friction-circle --stint 10 --save-plots --interactive
+- Replay opens on Silverstone. Press Play, change camera, drag the timeline and compare the lime car to the cyan ghost. A negative delta means the selected car arrived earlier at the same track cross-section. The ghost stops at its finish. Head to head lets you race a stock preset. The overhead drawings are generic and enlarged at low zoom. The cars do not collide.
+- Telemetry displays speed, acceleration, braking zones and cumulative gap. Export the simulated lap to CSV. Import a circuit from the sidebar with x,y,width in metres (full width), or x_m,y_m,w_tr_right_m,w_tr_left_m. Supply a single closed course in travel order with evenly spaced points and no repeated endpoint.
+- Solvers compares differential evolution, tournament-selection genetic search and particle swarm. The three use the same seeded initial population, including zero offsets, and a fixed number of evaluations. Every sampled line reserves one metre from each edge at track samples. Interpolation between samples is approximate. Fastest lap minimizes time. Preserve tyres adds 0.00015 times the sum of lateral acceleration times segment length. This is a load proxy, not measured wear. The Pareto chart shows the non-dominated samples visited by the selected solver.
+- Stint estimates the trade-off between fuel burn and tyre degradation with a fixed line. Vehicle mass excludes added stint fuel. Fuel and tyre values are illustrative.
+- Validation accepts FastF1 sessions where available or one lap per CSV with Distance in metres, Speed in km/h, optional Time (elapsed seconds), LapTime (total seconds) and Brake (boolean). Include both start and finish. A local check is to import a lap from Telemetry without changing the setup. This should yield zero error. Live FastF1 retrieval requires network access and provider availability. No recorded data is bundled.
 
-# 2. Multi-Car Comparison at Spa-Francorchamps
-python main.py --track spa_real --compare gt3 f1 lmp1 --quick --save-plots --interactive
+### Interpreting validation
 
-# 3. Technical Karting
-python main.py --track kart_track --vehicle kart --quick --save-plots
+Check circuit layout, direction and timing-line position first. The reference position setting is the location on the recorded lap corresponding to the simulated start. Comparisons interpolate onto 1,000 equal lap fractions. Lap error is simulated minus recorded seconds. MAE and RMSE measure speed error in km/h. The table samples reference speed at simulated speed minima. Brake onset uses the recorded brake signal when present, otherwise deceleration above 2 m/s². Blanks mean no onset detected within the previous 7% of the lap. Reversing direction only helps diagnose coordinate ordering. It cannot turn an opposite-direction lap into a valid run.
+
+The F1 preset uses 16.2 m/s² mechanical lateral capacity, a 0.72 tyre load exponent and 740 kW power. These are engineering assumptions. The model uses a planar trajectory, approximate friction coupling, curvature-triggered DRS and a fixed top speed. It omits elevation, detailed suspension, gear changes and tyre temperature. Physical accuracy against a real session has not been established.
+
+## Reproduce the checks
+
+With the environment activated, run these commands.
+
+```sh
+python -m pytest -q tests
+python benchmark.py --seeds 42 43 44
+python main.py --track silverstone_real --vehicle f1 --quick --friction-circle --no-show
 ```
 
----
+The bundled benchmark.csv contains 27 measured runs. Each used the F1 preset, friction circle, 300 circuit samples, 30 controls, 12 candidates and 12 generations after initialization (156 objective evaluations). Mean simulated gains in seconds over the centreline follow. Runtime varies by computer.
 
-## Test Suite
+| Circuit | DE | GA | PSO |
+|---|---:|---:|---:|
+| Silverstone | 1.198 | 0.990 | 1.217 |
+| Monza | 0.475 | 0.524 | 0.688 |
+| Albert Park | 0.654 | 0.647 | 1.071 |
 
-```bash
-python -m pytest tests/ -v
-```
-
-**27 unit tests pass** covering kinematics, aerodynamics ($v^2$), delta telemetry, friction circle, stint simulation, and circuit schemas.
+Three seeds give a small comparison. The offline replay uses DE with seed 42, matching the dashboard defaults. These gains compare simulated lines using the same model. They do not establish accuracy against real drivers.
